@@ -19,4 +19,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": types[path.extname(filePath)] || "application/octet-stream" });
     res.end(data);
   });
-}).listen(port, () => console.log("HackFlow running at http://localhost:" + port));
+}).listen(port, () => console.log("HACKITUP running at http://localhost:" + port));

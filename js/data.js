@@ -163,7 +163,7 @@ function renderPublicNav(active) {
   return `
   <nav class="navbar">
     <div class="container">
-      <a class="brand" href="index.html"><span class="logo">H</span> HackFlow</a>
+      <a class="brand" href="index.html"><span class="logo">H</span> HACKITUP</a>
       <div class="nav-links">
         ${links.map(([href, label]) => `<a href="${href}" class="${active === href ? "active" : ""}">${label}</a>`).join("")}
       </div>
@@ -183,8 +183,8 @@ function renderFooter() {
   <footer class="footer">
     <div class="container row-between">
       <div class="row">
-        <a class="brand" href="index.html"><span class="logo">H</span> HackFlow</a>
-        <span class="muted">© 2026 HackFlow. Frontend demo.</span>
+        <a class="brand" href="index.html"><span class="logo">H</span> HACKITUP</a>
+        <span class="muted">© 2026 HACKITUP. All rights reserved.</span>
       </div>
       <div class="row">
         <a href="hackathons.html">Hackathons</a>
@@ -226,7 +226,7 @@ function renderSidebar(active, role) {
   }
   return `
   <aside class="sidebar">
-    <a class="brand" href="index.html"><span class="logo">H</span> HackFlow</a>
+    <a class="brand" href="index.html"><span class="logo">H</span> HACKITUP</a>
     ${links.map(([href, ico, label]) => `
       <a class="side-link ${active === href ? "active" : ""}" href="${href}">
         <span class="ico">${ico}</span>${label}
