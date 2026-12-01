@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Up — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="card auth-card">
+      <div class="text-center mb-3">
+        <a class="brand" style="justify-content:center;" href="index.html"><span class="logo">H</span> HackFlow</a>
+        <p class="mt-2 mb-0">Create your account and start building.</p>
+      </div>
+
+      <div class="role-switch" id="roleSwitch">
+        <label><input type="radio" name="role" value="participant" checked /><span>Participant</span></label>
+        <label><input type="radio" name="role" value="judge" /><span>Judge</span></label>
+        <label><input type="radio" name="role" value="mentor" /><span>Mentor</span></label>
+        <label><input type="radio" name="role" value="organizer" /><span>Organizer</span></label>
+      </div>
+
+      <form id="registerForm">
+        <div class="form-group">
+          <label for="name">Full Name</label>
+          <input class="input" id="name" type="text" placeholder="Ada Lovelace" required />
+        </div>
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input class="input" id="email" type="email" placeholder="you@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="phone">Phone Number</label>
+          <input class="input" id="phone" type="tel" placeholder="+91 98765 43210" required pattern="[+0-9\s\-]{7,15}" />
+        </div>
+        <div class="form-group">
+          <label for="college">College / Organization</label>
+          <input class="input" id="college" type="text" placeholder="e.g. IIT Bombay / Acme Corp" required />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input class="input" id="password" type="password" placeholder="At least 6 characters" required minlength="6" />
+        </div>
+        <div class="form-group">
+          <label for="confirm">Confirm Password</label>
+          <input class="input" id="confirm" type="password" placeholder="Re-enter password" required />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Create Account</button>
+      </form>
+
+      <p class="text-center mt-2 mb-0" style="font-size:.9rem;">
+        Already registered? <a href="login.html">Sign in</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script>
+    $("#registerForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("#name").value.trim();
+      const email = $("#email").value.trim();
+      const phone = $("#phone").value.trim();
+      const college = $("#college").value.trim();
+      const pw = $("#password").value;
+      const confirm = $("#confirm").value;
+      const role = document.querySelector('input[name="role"]:checked').value;
+
+      // Module 1 error handling
+      if (!name || !email || !phone || !college) { toast("Missing required fields", "error"); return; }
+      if (DB.users.some(u => u.email.toLowerCase() === email.toLowerCase())) { toast("Email already registered", "error"); return; }
+      if (!/^[+0-9\s\-]{7,15}$/.test(phone)) { toast("Invalid phone number", "error"); return; }
+      if (pw !== confirm) { toast("Passwords do not match", "error"); return; }
+
+      const user = { id: uid(), name, email, phone, college, role, teamId: null };
+      LS.set("user", user);
+      toast("Account created as " + role, "success");
+      setTimeout(() => location.href = "dashboard.html", 500);
+    });
+  </script>
+</body>
+</html>

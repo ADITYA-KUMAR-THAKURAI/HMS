@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="card auth-card">
+      <div class="text-center mb-3">
+        <a class="brand" style="justify-content:center;" href="index.html"><span class="logo">H</span> HackFlow</a>
+        <p class="mt-2 mb-0">Welcome back. Sign in to continue.</p>
+      </div>
+
+      <div class="role-switch" id="roleSwitch">
+        <label><input type="radio" name="role" value="participant" checked /><span>Participant</span></label>
+        <label><input type="radio" name="role" value="judge" /><span>Judge</span></label>
+        <label><input type="radio" name="role" value="mentor" /><span>Mentor</span></label>
+        <label><input type="radio" name="role" value="organizer" /><span>Organizer</span></label>
+      </div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input class="input" id="email" type="email" placeholder="you@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input class="input" id="password" type="password" placeholder="••••••••" required />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Sign In</button>
+      </form>
+
+      <p class="text-center mt-2 mb-0" style="font-size:.9rem;">
+        New here? <a href="register.html">Create an account</a>
+      </p>
+      <p class="text-center mt-1 mb-0" style="font-size:.82rem;">
+        <a href="index.html">← Back to home</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script>
+    const form = $("#loginForm");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const email = $("#email").value.trim();
+      const role = document.querySelector('input[name="role"]:checked').value;
+      if (!email) return;
+      Auth.login(email, role);
+      toast("Signed in as " + role, "success");
+      setTimeout(() => location.href = "dashboard.html", 500);
+    });
+  </script>
+</body>
+</html>

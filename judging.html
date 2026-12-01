@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Judging Console — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) {
+      if (u.role === "participant") {
+        mountAppShell("judging.html", "Judging Console", `<div class="empty"><div class="ico">🔒</div><p>Judging is available to judges and organizers only.</p></div>`, { role: u.role });
+      } else renderConsole(u);
+    }
+
+    function renderConsole(user) {
+      const body = `
+        <div class="grid grid-2">
+          <div class="card">
+            <h3 class="mb-2">Submissions Queue</h3>
+            <div class="stack" id="queue">
+              ${DB.submissions.map(s => {
+                const t = DB.teams.find(x => x.id === s.teamId);
+                return `<div class="card card-pad-sm" data-id="${s.id}">
+                  <div class="row-between mb-1">
+                    <strong>${esc(s.title)}</strong>
+                    ${s.score != null ? `<span class="badge badge-success">Scored: ${s.score}</span>` : statusBadge(s.status)}
+                  </div>
+                  <div class="muted" style="font-size:.85rem;">${esc(t ? t.name : "—")} · ${esc(s.track)}</div>
+                  <div class="row mt-2" style="gap:.4rem;">
+                    <a class="btn btn-ghost btn-sm" href="${s.repo.startsWith("http") ? s.repo : "https://" + s.repo}" target="_blank">Repo</a>
+                    <a class="btn btn-ghost btn-sm" href="${s.demo.startsWith("http") ? s.demo : "https://" + s.demo}" target="_blank">Demo</a>
+                    <button class="btn btn-primary btn-sm" onclick="openScore(${s.id})">${s.score != null ? "Edit Score" : "Score"}</button>
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="card" id="scorePanel">
+            <div class="empty"><div class="ico">⚖</div><p>Select a submission to score it.</p></div>
+          </div>
+        </div>`;
+
+      mountAppShell("judging.html", user.role === "judge" ? "Judging Console" : "Manage", body, { role: user.role, subtitle: "Score submissions against the rubric" });
+    }
+
+    window.openScore = function (subId) {
+      const s = DB.submissions.find(x => x.id === subId);
+      if (!s) return;
+      const t = DB.teams.find(x => x.id === s.teamId);
+      const criteria = [
+        ["innovation", "Innovation & originality", 30],
+        ["execution", "Technical execution", 25],
+        ["impact", "Impact & feasibility", 25],
+        ["presentation", "Presentation & demo", 20],
+      ];
+      $("#scorePanel").innerHTML = `
+        <div class="row-between mb-2">
+          <div>
+            <h3 class="mb-0">${esc(s.title)}</h3>
+            <span class="muted">${esc(t ? t.name : "—")} · ${esc(s.track)}</span>
+          </div>
+          ${statusBadge(s.status)}
+        </div>
+        <form id="scoreForm">
+          ${criteria.map(([key, label, max]) => `
+            <div class="form-group">
+              <label>${esc(label)} <span class="muted">(max ${max})</span></label>
+              <input class="input score-input" data-max="${max}" type="number" min="0" max="${max}" value="${s[key] != null ? s[key] : 0}" />
+            </div>`).join("")}
+          <div class="form-group">
+            <label for="feedback">Feedback</label>
+            <textarea id="feedback" placeholder="Constructive feedback for the team...">${esc(s.feedback || "")}</textarea>
+          </div>
+          <div class="row-between mb-2">
+            <span class="muted">Total: <strong id="total" style="color:var(--text)">0</strong> / 100</span>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" type="submit">Submit Score</button>
+            <button class="btn btn-ghost" type="button" onclick="location.reload()">Cancel</button>
+          </div>
+        </form>`;
+
+      const inputs = $$(".score-input");
+      const update = () => {
+        const total = inputs.reduce((a, i) => a + (parseInt(i.value, 10) || 0), 0);
+        $("#total").textContent = total;
+      };
+      inputs.forEach(i => i.addEventListener("input", update));
+      update();
+
+      $("#scoreForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        // Module 5 error handling
+        if (Auth.current().role !== "judge" && Auth.current().role !== "organizer") { toast("Unauthorized judge access", "error"); return; }
+        if (!s || s.status === "draft") { toast("Project not submitted", "error"); return; }
+        for (const i of inputs) {
+          const max = parseInt(i.dataset.max, 10);
+          const v = parseInt(i.value, 10);
+          if (isNaN(v) || v < 0 || v > max) { toast("Invalid marks for " + i.dataset.max + "-point criterion", "error"); return; }
+        }
+        if (!s.feedback) { toast("Missing evaluation details: add feedback", "error"); return; }
+        inputs.forEach(i => {
+          const key = criteria[inputs.indexOf(i)][0];
+          s[key] = parseInt(i.value, 10) || 0;
+        });
+        s.score = inputs.reduce((a, i) => a + (parseInt(i.value, 10) || 0), 0);
+        s.status = "accepted";
+        toast("Score submitted: " + s.score + "/100", "success");
+        renderConsole(Auth.current());
+      });
+    };
+  </script>
+</body>
+</html>

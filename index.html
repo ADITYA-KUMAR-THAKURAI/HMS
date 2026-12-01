@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HackFlow — Hackathon Management System</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="container">
+      <span class="badge badge-primary mb-2">Hackathon Management System</span>
+      <h1>Where ideas become <span class="gradient-text">winning projects</span>.</h1>
+      <p class="lead">Discover hackathons, build teams, submit projects, and climb the leaderboard — all in one place for participants, judges, and organizers.</p>
+      <div class="row mt-3">
+        <a class="btn btn-primary" href="register.html">Get Started — it's free</a>
+        <a class="btn btn-ghost" href="hackathons.html">Explore Hackathons</a>
+      </div>
+      <div class="grid grid-4 mt-3" style="max-width:720px;">
+        <div class="stat"><div class="num">4</div><div class="label">Live Hackathons</div></div>
+        <div class="stat"><div class="num">3.5k+</div><div class="label">Participants</div></div>
+        <div class="stat"><div class="num">₹14L+</div><div class="label">Prize Pool</div></div>
+        <div class="stat"><div class="num">120+</div><div class="label">Teams</div></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- How it works -->
+  <section class="section container">
+    <div class="text-center mb-3">
+      <h2>How HackFlow works</h2>
+      <p>From sign-up to the podium in four simple steps.</p>
+    </div>
+    <div class="grid grid-4">
+      <div class="card card-hover">
+        <div class="avatar mb-2">1</div>
+        <h3>Discover</h3>
+        <p class="mb-0">Browse and filter hackathons by theme, mode and deadline.</p>
+      </div>
+      <div class="card card-hover">
+        <div class="avatar mb-2">2</div>
+        <h3>Form a Team</h3>
+        <p class="mb-0">Create or join a team, invite members and pick a track.</p>
+      </div>
+      <div class="card card-hover">
+        <div class="avatar mb-2">3</div>
+        <h3>Build & Submit</h3>
+        <p class="mb-0">Upload your repo, demo video and project details before the deadline.</p>
+      </div>
+      <div class="card card-hover">
+        <div class="avatar mb-2">4</div>
+        <h3>Get Judged</h3>
+        <p class="mb-0">Judges score submissions and winners rise on the leaderboard.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured hackathons -->
+  <section class="section container">
+    <div class="row-between mb-3">
+      <h2 class="mb-0">Featured Hackathons</h2>
+      <a class="btn btn-ghost btn-sm" href="hackathons.html">View all →</a>
+    </div>
+    <div class="grid grid-3" id="featured"></div>
+  </section>
+
+  <!-- Roles -->
+  <section class="section container">
+    <div class="text-center mb-3">
+      <h2>Built for everyone</h2>
+      <p>Role-based experiences keep everything in focus.</p>
+    </div>
+    <div class="grid grid-4">
+      <div class="card">
+        <span class="badge badge-primary mb-2">Participant</span>
+        <h3>Compete & Create</h3>
+        <p>Register, team up, submit projects and track your rank in real time.</p>
+        <a class="btn btn-soft btn-sm mt-2" href="register.html">Join as Participant</a>
+      </div>
+      <div class="card">
+        <span class="badge badge-accent mb-2">Judge</span>
+        <h3>Score & Mentor</h3>
+        <p>Review submissions against rubrics, leave feedback and finalize scores.</p>
+        <a class="btn btn-soft btn-sm mt-2" href="login.html">Judge Login</a>
+      </div>
+      <div class="card">
+        <span class="badge badge-success mb-2">Mentor</span>
+        <h3>Guide & Unblock</h3>
+        <p>Run office hours, review designs and help teams validate their ideas.</p>
+        <a class="btn btn-soft btn-sm mt-2" href="login.html">Mentor Login</a>
+      </div>
+      <div class="card">
+        <span class="badge badge-warning mb-2">Organizer</span>
+        <h3>Run the Show</h3>
+        <p>Create hackathons, manage schedule, teams and monitor participation.</p>
+        <a class="btn btn-soft btn-sm mt-2" href="login.html">Organizer Login</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script>
+    mountChrome("index.html");
+    const featured = DB.hackathons.filter(h => h.featured).slice(0, 3);
+    $("#featured").innerHTML = featured.map(h => `
+      <div class="card card-hover">
+        <div class="row-between mb-2">
+          ${statusBadge(h.status)}
+          <span class="badge">${esc(h.mode)}</span>
+        </div>
+        <h3>${esc(h.title)}</h3>
+        <p class="muted">${esc(h.tagline)}</p>
+        <div class="chip-row mb-2">${h.tracks.map(t => `<span class="badge">${esc(t)}</span>`).join("")}</div>
+        <div class="row-between mt-2">
+          <div><div class="muted" style="font-size:.8rem;">Prize Pool</div><strong>${esc(h.prize)}</strong></div>
+          <div><div class="muted" style="font-size:.8rem;">Closes in</div><strong>${Math.max(0, daysUntil(h.regDeadline))}d</strong></div>
+        </div>
+        <a class="btn btn-primary btn-block mt-3" href="hackathon-detail.html?id=${h.id}">View Details</a>
+      </div>`).join("");
+  </script>
+</body>
+</html>

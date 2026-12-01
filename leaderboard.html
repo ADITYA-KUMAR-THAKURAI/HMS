@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leaderboard — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <section class="section container">
+    <div class="text-center mb-3">
+      <h1>Leaderboard</h1>
+      <p>Top teams across all hackathons, ranked by judges' scores.</p>
+    </div>
+
+    <!-- Podium -->
+    <div class="grid grid-3 mb-3" style="align-items:end;">
+      ${podium(2)}
+      ${podium(1)}
+      ${podium(3)}
+    </div>
+
+    <div class="card">
+      <div class="row-between mb-2">
+        <h3 class="mb-0">All Rankings</h3>
+        <select id="filter" style="width:auto;">
+          <option value="">All hackathons</option>
+          ${[...new Set(DB.leaderboard.map(l => l.hackathon))].map(h => `<option>${esc(h)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Team</th><th>Hackathon</th><th>Score</th><th>Prize</th></tr></thead>
+          <tbody id="rows">
+            ${DB.leaderboard.map(l => row(l)).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script>
+    mountChrome("leaderboard.html");
+
+    function row(l) {
+      const medal = l.rank <= 3 ? ["🥇", "🥈", "🥉"][l.rank - 1] : "#" + l.rank;
+      return `<tr>
+        <td><strong>${medal}</strong></td>
+        <td>${esc(l.team)}</td>
+        <td><span class="badge">${esc(l.hackathon)}</span></td>
+        <td><strong>${l.score}</strong></td>
+        <td>${esc(l.prize)}</td>
+      </tr>`;
+    }
+
+    function podium(rank) {
+      const l = DB.leaderboard.find(x => x.rank === rank);
+      const h = Math.max(120, 220 - rank * 20);
+      const medal = ["🥇", "🥈", "🥉"][rank - 1];
+      return `<div class="card text-center" style="padding-bottom:${h/4}px;">
+        <div style="font-size:2.4rem;">${medal}</div>
+        <h3>${esc(l.team)}</h3>
+        <p class="mb-1">${esc(l.hackathon)}</p>
+        <div class="stat"><div class="num">${l.score}</div><div class="label">Score</div></div>
+        <div class="mt-2"><span class="badge badge-warning">${esc(l.prize)}</span></div>
+      </div>`;
+    }
+
+    $("#filter").addEventListener("change", (e) => {
+      const v = e.target.value;
+      const list = v ? DB.leaderboard.filter(l => l.hackathon === v) : DB.leaderboard;
+      $("#rows").innerHTML = list.map(row).join("");
+    });
+  </script>
+</body>
+</html>

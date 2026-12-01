@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mentoring — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) {
+      if (u.role !== "mentor" && u.role !== "organizer") {
+        mountAppShell("mentoring.html", "Mentoring", `<div class="empty"><div class="ico">🔒</div><p>Mentoring is available to mentors and organizers only.</p></div>`, { role: u.role });
+      } else renderMentoring(u);
+    }
+
+    function renderMentoring(user) {
+      const sessions = DB.mentorSessions;
+      const body = `
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="row-between mb-2">
+              <h3 class="mb-0">Sessions</h3>
+              <button class="btn btn-primary btn-sm" id="newSession">+ Schedule Session</button>
+            </div>
+            <div class="stack" id="sessionList">
+              ${sessions.map(s => {
+                const t = s.teamId ? DB.teams.find(x => x.id === s.teamId) : null;
+                const badge = s.status === "completed" ? "badge-success" : s.status === "open" ? "badge-accent" : "badge-warning";
+                const label = s.status === "completed" ? "Done" : s.status === "open" ? "Open" : "Upcoming";
+                return `<div class="card card-pad-sm" data-id="${s.id}">
+                  <div class="row-between mb-1">
+                    <strong>${esc(s.topic)}</strong>
+                    <span class="badge ${badge}">${label}</span>
+                  </div>
+                  <div class="muted" style="font-size:.85rem;">${esc(t ? t.name : "Open office hours")} · ${esc(s.when.replace("T", " "))}</div>
+                  <p style="font-size:.88rem;margin:.5rem 0 0;">${esc(s.notes || "")}</p>
+                  <div class="row mt-2" style="gap:.4rem;">
+                    ${s.status !== "completed" ? `<button class="btn btn-success btn-sm" onclick="completeSession(${s.id})">Mark Done</button>` : ""}
+                    <button class="btn btn-ghost btn-sm" onclick="editNotes(${s.id})">Notes</button>
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="mb-2">Teams You're Mentoring</h3>
+            <div class="stack">
+              ${DB.teams.map(t => `
+                <div class="row-between card-pad-sm" style="border:1px solid var(--border);border-radius:10px;">
+                  <div>
+                    <strong>${esc(t.name)}</strong>
+                    <div class="muted" style="font-size:.82rem;">${esc(DB.hackathons.find(h => h.id === t.hackathonId)?.title || "")} · ${t.project ? esc(t.project) : "No project"}</div>
+                  </div>
+                  <button class="btn btn-soft btn-sm" onclick="scheduleFor(${t.id})">Schedule</button>
+                </div>`).join("")}
+            </div>
+
+            <div class="card card-pad-sm mt-3" style="background:var(--bg-soft);">
+              <strong>Mentor tip</strong>
+              <p class="mb-0" style="font-size:.88rem;">Ask "what's the riskiest assumption?" before diving into code. Help teams validate, not just build.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Schedule modal -->
+        <div class="modal-backdrop" id="modal">
+          <div class="modal">
+            <div class="modal-head">
+              <h3 class="mb-0" id="modalTitle">Schedule Session</h3>
+              <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button>
+            </div>
+            <div class="modal-body">
+              <div class="form-group">
+                <label for="mTopic">Topic</label>
+                <input class="input" id="mTopic" placeholder="e.g. Architecture review" />
+              </div>
+              <div class="form-group">
+                <label for="mTeam">Team</label>
+                <select id="mTeam">
+                  <option value="">Open office hours</option>
+                  ${DB.teams.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="mWhen">Date &amp; Time</label>
+                <input class="input" id="mWhen" type="datetime-local" />
+              </div>
+              <div class="form-group">
+                <label for="mNotes">Notes</label>
+                <textarea id="mNotes" placeholder="Agenda or prep for the team..."></textarea>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+              <button class="btn btn-primary" onclick="saveSession()">Save</button>
+            </div>
+          </div>
+        </div>`;
+
+      mountAppShell("mentoring.html", "Mentoring", body, { role: user.role, subtitle: "Guide teams and run office hours" });
+
+      $("#newSession").onclick = () => openModal();
+    }
+
+    function openModal(teamId) {
+      $("#modalTitle").textContent = "Schedule Session";
+      $("#mTopic").value = "";
+      $("#mNotes").value = "";
+      $("#mWhen").value = "";
+      $("#mTeam").value = teamId ? String(teamId) : "";
+      $("#modal").classList.add("open");
+    }
+    function closeModal() { $("#modal").classList.remove("open"); }
+
+    window.scheduleFor = function (teamId) { openModal(teamId); };
+
+    window.saveSession = function () {
+      const topic = $("#mTopic").value.trim();
+      if (!topic) { toast("Enter a topic", "error"); return; }
+      const teamId = $("#mTeam").value ? parseInt($("#mTeam").value, 10) : null;
+      const when = $("#mWhen").value || new Date().toISOString().slice(0, 16);
+      DB.mentorSessions.push({
+        id: uid(), mentorId: Auth.current().id, teamId,
+        hackathonId: teamId ? (DB.teams.find(t => t.id === teamId) || {}).hackathonId : 1,
+        topic, status: "upcoming", when, notes: $("#mNotes").value.trim(),
+      });
+      closeModal();
+      toast("Session scheduled", "success");
+      renderMentoring(Auth.current());
+    };
+
+    window.completeSession = function (id) {
+      const s = DB.mentorSessions.find(x => x.id === id);
+      if (s) { s.status = "completed"; toast("Session marked done", "success"); renderMentoring(Auth.current()); }
+    };
+
+    window.editNotes = function (id) {
+      const s = DB.mentorSessions.find(x => x.id === id);
+      if (!s) return;
+      const notes = prompt("Edit session notes:", s.notes || "");
+      if (notes != null) { s.notes = notes; toast("Notes updated", "success"); renderMentoring(Auth.current()); }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) renderProfile(u);
+
+    function renderProfile(user) {
+      const team = DB.teams.find(t => t.members.includes(user.id));
+      const body = `
+        <div class="grid grid-2">
+          <div class="card text-center">
+            <div class="avatar avatar-lg" style="margin:0 auto 1rem; width:88px;height:88px;font-size:2rem;">${esc(user.name.charAt(0).toUpperCase())}</div>
+            <h2>${esc(user.name)}</h2>
+            <span class="badge badge-primary" style="text-transform:capitalize;">${esc(user.role)}</span>
+            <p class="mt-2 mb-0">${esc(user.email)}</p>
+            ${user.phone ? `<p class="mb-0 muted" style="font-size:.9rem;">📞 ${esc(user.phone)}</p>` : ""}
+            ${user.college ? `<p class="mb-0 muted" style="font-size:.9rem;">🎓 ${esc(user.college)}</p>` : ""}
+            <div class="row" style="justify-content:center;gap:2rem;margin-top:1.5rem;">
+              <div class="stat"><div class="num">${team ? 1 : 0}</div><div class="label">Teams</div></div>
+              <div class="stat"><div class="num">${DB.submissions.filter(s => team && s.teamId === team.id).length}</div><div class="label">Submissions</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="mb-2">Edit Profile</h3>
+            <form id="profileForm">
+              <div class="form-group">
+                <label for="name">Full Name</label>
+                <input class="input" id="name" value="${esc(user.name)}" required />
+              </div>
+              <div class="form-group">
+                <label for="email">Email</label>
+                <input class="input" id="email" type="email" value="${esc(user.email)}" required />
+              </div>
+              <div class="form-group">
+                <label for="phone">Phone Number</label>
+                <input class="input" id="phone" type="tel" value="${esc(user.phone || "")}" placeholder="+91 98765 43210" />
+              </div>
+              <div class="form-group">
+                <label for="college">College / Organization</label>
+                <input class="input" id="college" value="${esc(user.college || "")}" placeholder="College or company" />
+              </div>
+              <div class="form-group">
+                <label for="bio">Bio</label>
+                <textarea id="bio" placeholder="Tell teams about your skills...">${esc(user.bio || "")}</textarea>
+              </div>
+              <div class="form-group">
+                <label for="skills">Skills (comma separated)</label>
+                <input class="input" id="skills" value="${esc((user.skills || []).join(", "))}" placeholder="React, Python, UI/UX" />
+              </div>
+              <button class="btn btn-primary" type="submit">Save Changes</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card mt-3">
+          <div class="row-between">
+            <div>
+              <h3 class="mb-1">Account</h3>
+              <p class="muted mb-0">Sign out of this device.</p>
+            </div>
+            <button class="btn btn-danger" onclick="Auth.logout()">Logout</button>
+          </div>
+        </div>`;
+
+      mountAppShell("profile.html", "Profile", body, { subtitle: "Manage your account details" });
+
+      $("#profileForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        user.name = $("#name").value.trim();
+        user.email = $("#email").value.trim();
+        user.phone = $("#phone").value.trim();
+        user.college = $("#college").value.trim();
+        user.bio = $("#bio").value.trim();
+        user.skills = $("#skills").value.split(",").map(s => s.trim()).filter(Boolean);
+        LS.set("user", user);
+        toast("Profile updated", "success");
+        renderProfile(user);
+      });
+    }
+  </script>
+</body>
+</html>

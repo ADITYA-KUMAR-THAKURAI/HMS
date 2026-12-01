@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Team — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) renderTeams(u);
+
+    function renderTeams(user) {
+      const myTeam = DB.teams.find(t => t.members.includes(user.id));
+      const openTeams = DB.teams.filter(t => t.looking > 0 && (!myTeam || t.id !== myTeam.id));
+
+      const body = `
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="row-between mb-2">
+              <h3 class="mb-0">My Team</h3>
+              ${myTeam ? `<span class="badge badge-success">Active</span>` : `<span class="badge badge-warning">No team</span>`}
+            </div>
+            ${myTeam ? `
+              <div class="row mb-3">
+                <div class="avatar avatar-lg">${esc(myTeam.name.charAt(0))}</div>
+                <div>
+                  <h3 class="mb-0">${esc(myTeam.name)}</h3>
+                  <span class="muted">${esc(DB.hackathons.find(h => h.id === myTeam.hackathonId)?.title || "")}</span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Members (${myTeam.members.length})</label>
+                <div class="stack">
+                  ${myTeam.members.map(id => {
+                    const m = DB.users.find(x => x.id === id);
+                    return `<div class="row card-pad-sm" style="border:1px solid var(--border);border-radius:10px;">
+                      <div class="avatar">${esc((m ? m.name : "?").charAt(0))}</div>
+                      <div style="flex:1;">
+                        <strong>${esc(m ? m.name : "Unknown")}</strong>
+                        <div class="muted" style="font-size:.8rem;">${esc(m ? m.email : "")}</div>
+                      </div>
+                      ${m && m.id === user.id ? `<span class="badge badge-primary">You</span>` : ""}
+                    </div>`;
+                  }).join("")}
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Project Title</label>
+                <input class="input" id="projectName" value="${esc(myTeam.project || "")}" placeholder="Your project title" />
+              </div>
+              <div class="form-group">
+                <label>Project Description</label>
+                <textarea id="projectDesc" placeholder="Problem, solution and tech stack...">${esc(myTeam.desc || "")}</textarea>
+              </div>
+              <div class="row-between mb-2">
+                <span class="muted" style="font-size:.85rem;">Submission status</span>
+                ${(() => {
+                  const sub = DB.submissions.find(s => s.teamId === myTeam.id);
+                  return sub ? statusBadge(sub.status) : `<span class="badge badge-warning">Not submitted</span>`;
+                })()}
+              </div>
+              <div class="row">
+                <button class="btn btn-primary btn-sm" id="saveProject">Save Project</button>
+                <button class="btn btn-ghost btn-sm" id="toggleLooking">${myTeam.looking > 0 ? "Close Open Spots" : "Open Spots"}</button>
+                <button class="btn btn-danger btn-sm" id="leaveTeam">Leave Team</button>
+              </div>
+            ` : `
+              <div class="empty">
+                <div class="ico">👥</div>
+                <p>You're not in a team yet. Create one or join an open team.</p>
+              </div>
+              <div class="form-group">
+                <label for="newTeamName">Create a Team</label>
+                <input class="input" id="newTeamName" placeholder="Team name" />
+              </div>
+              <div class="form-group">
+                <label for="newTeamHack">For Hackathon</label>
+                <select id="newTeamHack">
+                  ${DB.hackathons.filter(h => h.status !== "completed").map(h => `<option value="${h.id}">${esc(h.title)}</option>`).join("")}
+                </select>
+              </div>
+              <button class="btn btn-primary btn-block" id="createTeam">Create Team</button>
+            `}
+          </div>
+
+          <div class="card">
+            <h3 class="mb-2">Open Teams</h3>
+            ${openTeams.length ? openTeams.map(t => `
+              <div class="card card-pad-sm mb-2">
+                <div class="row-between mb-1">
+                  <strong>${esc(t.name)}</strong>
+                  <span class="badge badge-warning">${t.looking} spot(s)</span>
+                </div>
+                <div class="muted" style="font-size:.85rem;">${esc(DB.hackathons.find(h => h.id === t.hackathonId)?.title || "")}</div>
+                <div class="row mt-2">
+                  <button class="btn btn-soft btn-sm" onclick="joinTeam(${t.id})">Request to Join</button>
+                </div>
+              </div>`).join("") : `<p class="muted">No open teams right now.</p>`}
+          </div>
+        </div>`;
+
+      mountAppShell("teams.html", "My Team", body, { subtitle: "Form your dream team" });
+
+      // handlers
+      const createBtn = $("#createTeam");
+      if (createBtn) createBtn.onclick = () => {
+        const name = $("#newTeamName").value.trim();
+        const hackId = parseInt($("#newTeamHack").value, 10);
+        // Module 2 error handling
+        if (!name || !hackId) { toast("Missing team details", "error"); return; }
+        if (DB.teams.some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Duplicate team name", "error"); return; }
+        if (!user.id) { toast("Missing team members", "error"); return; }
+        DB.teams.push({ id: uid(), name, hackathonId: hackId, members: [user.id], looking: 3, project: null, desc: "" });
+        user.teamId = DB.teams[DB.teams.length - 1].id;
+        LS.set("user", user);
+        toast("Team created!", "success");
+        renderTeams(user);
+      };
+
+      const saveBtn = $("#saveProject");
+      if (saveBtn) saveBtn.onclick = () => {
+        const title = $("#projectName").value.trim();
+        const desc = $("#projectDesc").value.trim();
+        if (title && DB.submissions.some(s => s.teamId === myTeam.id && s.title.toLowerCase() === title.toLowerCase() && title !== myTeam.project)) {
+          toast("Duplicate project submission", "error"); return;
+        }
+        if (title && !desc) { toast("Invalid project information: add a description", "error"); return; }
+        myTeam.project = title || null;
+        myTeam.desc = desc;
+        toast("Project updated", "success");
+        renderTeams(user);
+      };
+
+      const lookBtn = $("#toggleLooking");
+      if (lookBtn) lookBtn.onclick = () => {
+        myTeam.looking = myTeam.looking > 0 ? 0 : Math.max(1, 4 - myTeam.members.length);
+        toast(myTeam.looking > 0 ? "Open spots enabled" : "Open spots closed", "success");
+        renderTeams(user);
+      };
+
+      const leaveBtn = $("#leaveTeam");
+      if (leaveBtn) leaveBtn.onclick = () => {
+        myTeam.members = myTeam.members.filter(id => id !== user.id);
+        if (!myTeam.members.length) DB.teams = DB.teams.filter(t => t.id !== myTeam.id);
+        user.teamId = null; LS.set("user", user);
+        toast("You left the team", "success");
+        renderTeams(user);
+      };
+    }
+
+    window.joinTeam = function (teamId) {
+      const team = DB.teams.find(t => t.id === teamId);
+      const user = Auth.current();
+      if (!team || !user) return;
+      if (team.members.length >= 4) { toast("Team is full", "error"); return; }
+      team.members.push(user.id);
+      team.looking = Math.max(0, team.looking - 1);
+      user.teamId = team.id; LS.set("user", user);
+      toast("Joined " + team.name + "!", "success");
+      renderTeams(user);
+    };
+  </script>
+</body>
+</html>

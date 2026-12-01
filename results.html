@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Results &amp; Reports — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) renderResults(u);
+
+    function renderResults(user) {
+      const published = LS.get("results_published", false);
+      const myTeam = DB.teams.find(t => t.members.includes(user.id));
+
+      const body = `
+        <div class="row-between mb-3">
+          <div>
+            <h3 class="mb-0">Final Results &amp; Reports</h3>
+            <span class="muted">Generated from judges' evaluation scores.</span>
+          </div>
+          <div class="row">
+            <button class="btn btn-soft" id="genBtn">↻ Generate Results</button>
+            ${user.role === "organizer" || user.role === "judge"
+              ? `<button class="btn ${published ? "btn-success" : "btn-primary"}" id="pubBtn" ${published ? "disabled" : ""}>${published ? "✓ Published" : "Publish Results"}</button>`
+              : ""}
+          </div>
+        </div>
+
+        ${published ? `` : `<div class="card card-pad-sm mb-3" style="border-left:4px solid var(--warning);background:var(--bg-soft);">
+          <strong>Draft preview.</strong> <span class="muted">Results are not published yet. Generate and publish to make them final.</span>
+        </div>`}
+
+        <div id="resultsArea">${resultsArea(user, myTeam, published)}</div>`;
+
+      mountAppShell("results.html", "Results & Reports", body, { subtitle: "Final standings and performance reports" });
+
+      $("#genBtn").onclick = () => generate(user);
+      const pub = $("#pubBtn");
+      if (pub) pub.onclick = () => { LS.set("results_published", true); toast("Results published", "success"); renderResults(Auth.current()); };
+    }
+
+    function scoredSubs() {
+      return DB.submissions.filter(s => s.score != null && s.score > 0);
+    }
+
+    function resultsArea(user, myTeam, published) {
+      const subs = scoredSubs();
+      if (!subs.length) {
+        return `<div class="card empty"><div class="ico">📊</div><p>No evaluated submissions yet. Scores appear after judging.</p></div>`;
+      }
+      const ranked = [...subs].sort((a, b) => b.score - a.score);
+      const mySub = myTeam ? ranked.find(s => s.teamId === myTeam.id) : null;
+      const myRank = mySub ? ranked.indexOf(mySub) + 1 : null;
+
+      return `
+        ${mySub ? `
+        <div class="card mb-3" style="border-left:4px solid var(--primary);">
+          <div class="row-between">
+            <div>
+              <h3 class="mb-1">Your Result — ${esc(mySub.title)}</h3>
+              <span class="muted">${esc(myTeam.name)} · Rank #${myRank} of ${ranked.length}</span>
+            </div>
+            <div class="stat"><div class="num">${mySub.score}/100</div><div class="label">Final Score</div></div>
+          </div>
+          ${criteriaBars(mySub)}
+        </div>` : ""}
+
+        <div class="card mb-3">
+          <div class="row-between mb-2">
+            <h3 class="mb-0">${published ? "Final Standings" : "Draft Standings"}</h3>
+            <span class="badge ${published ? "badge-success" : "badge-warning"}">${published ? "Published" : "Draft"}</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Team</th><th>Project</th><th>Track</th><th>Score</th></tr></thead>
+              <tbody>
+                ${ranked.map((s, i) => {
+                  const t = DB.teams.find(x => x.id === s.teamId);
+                  const medal = i < 3 ? ["🥇", "🥈", "🥉"][i] : "#" + (i + 1);
+                  const mine = myTeam && s.teamId === myTeam.id;
+                  return `<tr style="${mine ? "background:rgba(108,140,255,.08);" : ""}">
+                    <td><strong>${medal}</strong></td>
+                    <td>${esc(t ? t.name : "—")} ${mine ? '<span class="badge badge-primary">You</span>' : ""}</td>
+                    <td>${esc(s.title)}</td>
+                    <td><span class="badge">${esc(s.track)}</span></td>
+                    <td><strong>${s.score}</strong></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-2">
+          ${ranked.slice(0, 4).map(s => {
+            const t = DB.teams.find(x => x.id === s.teamId);
+            return `<div class="card">
+              <div class="row-between mb-2">
+                <div>
+                  <h3 class="mb-0">${esc(t ? t.name : "—")}</h3>
+                  <span class="muted">${esc(s.title)}</span>
+                </div>
+                <span class="badge badge-success">${s.score}/100</span>
+              </div>
+              ${criteriaBars(s)}
+              ${s.feedback ? `<p class="muted mt-2 mb-0" style="font-size:.88rem;">💬 ${esc(s.feedback)}</p>` : ""}
+            </div>`;
+          }).join("")}
+        </div>`;
+    }
+
+    const CRITERIA = [
+      ["innovation", "Innovation", 30],
+      ["execution", "Execution", 25],
+      ["impact", "Impact", 25],
+      ["presentation", "Presentation", 20],
+    ];
+
+    function criteriaBars(s) {
+      return `<div class="mt-2">${CRITERIA.map(([key, label, max]) => {
+        const v = s[key] != null ? s[key] : 0;
+        return `<div class="mb-2">
+          <div class="row-between mb-1" style="font-size:.82rem;"><span class="muted">${label}</span><span>${v}/${max}</span></div>
+          <div class="progress"><span style="width:${Math.round(v / max * 100)}%"></span></div>
+        </div>`;
+      }).join("")}</div>`;
+    }
+
+    function generate(user) {
+      // Module 6 error handling
+      const allSubs = DB.submissions;
+      if (!allSubs.length) { toast("Missing evaluation records", "error"); return; }
+      const unscored = allSubs.filter(s => s.score == null);
+      if (unscored.length) { toast("Missing evaluation scores for " + unscored.length + " submission(s)", "error"); return; }
+      const incomplete = allSubs.filter(s => { const t = DB.teams.find(x => x.id === s.teamId); return !t || !t.members.length; });
+      if (incomplete.length) { toast("Incomplete participant details", "error"); return; }
+      try {
+        if (!scoredSubs().length) throw new Error("no scored submissions");
+        LS.set("results_generated", new Date().toISOString());
+        toast("Results generated successfully", "success");
+        renderResults(Auth.current());
+      } catch (e) {
+        toast("Result generation failed", "error");
+      }
+    }
+  </script>
+</body>
+</html>

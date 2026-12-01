@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Schedule — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <section class="section container">
+    <div class="row-between mb-3">
+      <div>
+        <h1 class="mb-1">Schedule</h1>
+        <p class="mb-0">Key milestones, talks and events across hackathons.</p>
+      </div>
+      <select id="hackFilter" style="width:auto;">
+        <option value="">All hackathons</option>
+        ${DB.hackathons.map(h => `<option value="${h.id}">${esc(h.title)}</option>`).join("")}
+      </select>
+    </div>
+
+    <div class="tabs" id="dayTabs"></div>
+    <div id="timeline" class="card"></div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script>
+    mountChrome("schedule.html");
+
+    let activeDay = "Day 1";
+    const hackFilter = $("#hackFilter");
+
+    function events() {
+      const hid = hackFilter.value ? parseInt(hackFilter.value, 10) : null;
+      return DB.schedule.filter(s => !hid || s.hackathonId === hid);
+    }
+
+    function days() {
+      return [...new Set(events().map(e => e.day))];
+    }
+
+    function renderTabs() {
+      const ds = days();
+      if (!ds.includes(activeDay) && ds.length) activeDay = ds[0];
+      $("#dayTabs").innerHTML = ds.map(d =>
+        `<div class="tab ${d === activeDay ? "active" : ""}" data-day="${esc(d)}">${esc(d)}</div>`
+      ).join("");
+      $$("#dayTabs .tab").forEach(t => t.onclick = () => { activeDay = t.dataset.day; renderTabs(); renderTimeline(); });
+    }
+
+    function typeBadge(type) {
+      const map = { event: ["Event", "badge-primary"], talk: ["Talk", "badge-accent"], milestone: ["Milestone", "badge-warning"] };
+      const [label, cls] = map[type] || [type, "badge"];
+      return `<span class="badge ${cls}">${esc(label)}</span>`;
+    }
+
+    function renderTimeline() {
+      const list = events().filter(e => e.day === activeDay).sort((a, b) => a.time.localeCompare(b.time));
+      $("#timeline").innerHTML = list.length ? `
+        <div class="timeline">
+          ${list.map(e => {
+            const hid = e.hackathonId;
+            const hname = DB.hackathons.find(h => h.id === hid)?.title || "";
+            return `<div class="tl-item">
+              <div class="row-between">
+                <div>
+                  <strong style="font-size:1.05rem;">${esc(e.title)}</strong>
+                  <div class="muted" style="font-size:.85rem;">${esc(hname)}</div>
+                </div>
+                <div class="row">
+                  ${typeBadge(e.type)}
+                  <span class="badge">${esc(e.time)}</span>
+                </div>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>` : `<div class="empty"><div class="ico">🗓</div><p>No events for this day.</p></div>`;
+    }
+
+    hackFilter.addEventListener("change", () => { renderTabs(); renderTimeline(); });
+    renderTabs();
+    renderTimeline();
+  </script>
+</body>
+</html>

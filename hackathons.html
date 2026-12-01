@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hackathons — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <section class="section container">
+    <div class="row-between mb-3">
+      <div>
+        <h1 class="mb-1">Explore Hackathons</h1>
+        <p class="mb-0">Find your next challenge. Filter by status, mode and theme.</p>
+      </div>
+    </div>
+
+    <div class="card card-pad-sm mb-3">
+      <div class="grid grid-4">
+        <div>
+          <label class="hint" style="display:block;margin-bottom:.3rem;">Search</label>
+          <input class="input" id="fSearch" placeholder="Search by name or theme" />
+        </div>
+        <div>
+          <label class="hint" style="display:block;margin-bottom:.3rem;">Status</label>
+          <select id="fStatus">
+            <option value="">All statuses</option>
+            <option value="registration">Registration Open</option>
+            <option value="ongoing">Ongoing</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+        <div>
+          <label class="hint" style="display:block;margin-bottom:.3rem;">Mode</label>
+          <select id="fMode">
+            <option value="">All modes</option>
+            <option value="Online">Online</option>
+            <option value="Hybrid">Hybrid</option>
+            <option value="In-person">In-person</option>
+          </select>
+        </div>
+        <div>
+          <label class="hint" style="display:block;margin-bottom:.3rem;">Sort</label>
+          <select id="fSort">
+            <option value="soon">Closing soon</option>
+            <option value="new">Newest</option>
+            <option value="prize">Prize pool</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="row-between mb-2">
+      <span class="muted" id="resultCount"></span>
+    </div>
+    <div class="grid grid-3" id="grid"></div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script>
+    mountChrome("hackathons.html");
+
+    const state = { q: "", status: "", mode: "", sort: "soon" };
+
+    function prizeNum(h) { return parseInt(h.prize.replace(/[^\d]/g, ""), 10) || 0; }
+
+    function apply() {
+      let list = DB.hackathons.filter(h => {
+        const matchQ = !state.q || (h.title + h.theme + h.tracks.join(" ")).toLowerCase().includes(state.q.toLowerCase());
+        const matchS = !state.status || h.status === state.status;
+        const matchM = !state.mode || h.mode === state.mode;
+        return matchQ && matchS && matchM;
+      });
+      if (state.sort === "soon") list.sort((a, b) => new Date(a.regDeadline) - new Date(b.regDeadline));
+      if (state.sort === "new") list.sort((a, b) => new Date(b.start) - new Date(a.start));
+      if (state.sort === "prize") list.sort((a, b) => prizeNum(b) - prizeNum(a));
+      render(list);
+    }
+
+    function render(list) {
+      $("#resultCount").textContent = list.length + " hackathon" + (list.length === 1 ? "" : "s") + " found";
+      const grid = $("#grid");
+      if (!list.length) {
+        grid.className = "";
+        grid.innerHTML = `<div class="card empty" style="grid-column:1/-1;"><div class="ico">🔍</div><p>No hackathons match your filters.</p></div>`;
+        return;
+      }
+      grid.className = "grid grid-3";
+      grid.innerHTML = list.map(h => {
+        const pct = Math.round(h.registered / h.capacity * 100);
+        const dleft = daysUntil(h.regDeadline);
+        return `
+        <div class="card card-hover">
+          <div class="row-between mb-2">
+            ${statusBadge(h.status)}
+            <span class="badge">${esc(h.mode)}</span>
+          </div>
+          <h3>${esc(h.title)}</h3>
+          <p class="muted" style="min-height:42px;">${esc(h.tagline)}</p>
+          <div class="chip-row mb-2">${h.tracks.map(t => `<span class="badge">${esc(t)}</span>`).join("")}</div>
+          <div class="row-between mb-2" style="font-size:.85rem;">
+            <span class="muted">📍 ${esc(h.location)}</span>
+            <span class="muted">👥 ${esc(h.teamSize)}</span>
+          </div>
+          <div class="progress mb-1"><span style="width:${pct}%"></span></div>
+          <div class="row-between mb-2" style="font-size:.8rem;">
+            <span class="muted">${h.registered}/${h.capacity} spots</span>
+            <span class="${dleft < 0 ? 'muted' : ''}">${dleft < 0 ? "Closed" : dleft + "d left"}</span>
+          </div>
+          <div class="row-between">
+            <div><div class="muted" style="font-size:.75rem;">Prize Pool</div><strong>${esc(h.prize)}</strong></div>
+            <a class="btn btn-primary btn-sm" href="hackathon-detail.html?id=${h.id}">View →</a>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    $("#fSearch").addEventListener("input", e => { state.q = e.target.value; apply(); });
+    $("#fStatus").addEventListener("change", e => { state.status = e.target.value; apply(); });
+    $("#fMode").addEventListener("change", e => { state.mode = e.target.value; apply(); });
+    $("#fSort").addEventListener("change", e => { state.sort = e.target.value; apply(); });
+
+    apply();
+  </script>
+</body>
+</html>

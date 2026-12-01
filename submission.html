@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Submission — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) renderSubmission(u);
+
+    function renderSubmission(user) {
+      const myTeam = DB.teams.find(t => t.members.includes(user.id));
+      const existing = myTeam ? DB.submissions.find(s => s.teamId === myTeam.id) : null;
+
+      const body = `
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="row-between mb-2">
+              <h3 class="mb-0">${existing ? "Update Submission" : "New Submission"}</h3>
+              ${existing ? statusBadge(existing.status) : `<span class="badge badge-warning">Draft</span>`}
+            </div>
+
+            ${!myTeam ? `
+              <div class="empty">
+                <div class="ico">👥</div>
+                <p>You need to be in a team to submit a project.</p>
+                <a class="btn btn-primary btn-sm" href="teams.html">Go to Teams</a>
+              </div>
+            ` : `
+              <p class="muted">Submitting on behalf of <strong style="color:var(--text)">${esc(myTeam.name)}</strong></p>
+              <form id="subForm">
+                <div class="form-group">
+                  <label for="title">Project Title</label>
+                  <input class="input" id="title" value="${esc(existing ? existing.title : "")}" placeholder="e.g. EcoTrack" required />
+                </div>
+                <div class="form-group">
+                  <label for="track">Track</label>
+                  <select id="track">
+                    ${(DB.hackathons.find(h => h.id === (myTeam ? myTeam.hackathonId : 1)) || DB.hackathons[0]).tracks.map(t => `<option ${existing && existing.track === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="desc">Description</label>
+                  <textarea id="desc" placeholder="What does your project do? Problem, solution, tech stack.">${esc(existing ? existing.desc || "" : "")}</textarea>
+                </div>
+                <div class="form-group">
+                  <label for="repo">Repository URL</label>
+                  <input class="input" id="repo" value="${esc(existing ? existing.repo : "")}" placeholder="https://github.com/..." required />
+                </div>
+                <div class="form-group">
+                  <label for="demo">Demo Video URL</label>
+                  <input class="input" id="demo" value="${esc(existing ? existing.demo : "")}" placeholder="https://youtu.be/..." required />
+                </div>
+                <div class="row">
+                  <button class="btn btn-primary" type="submit">${existing ? "Update Submission" : "Submit Project"}</button>
+                  <button class="btn btn-ghost" type="button" onclick="location.href='dashboard.html'">Cancel</button>
+                </div>
+              </form>`}
+          </div>
+
+          <div class="card">
+            <h3 class="mb-2">Submission Checklist</h3>
+            <div class="stack">
+              ${checklist("Team formed", !!myTeam)}
+              ${checklist("Project title", existing && existing.title)}
+              ${checklist("Repository link", existing && existing.repo)}
+              ${checklist("Demo video", existing && existing.demo)}
+              ${checklist("Submitted before deadline", existing && existing.status !== "draft")}
+            </div>
+            <div class="card card-pad-sm mt-3" style="background:var(--bg-soft);">
+              <strong>Need inspiration?</strong>
+              <p class="mb-0" style="font-size:.88rem;">Keep your demo under 3 minutes. Show the problem, the live demo, and your tech stack.</p>
+            </div>
+          </div>
+        </div>
+
+        ${existing ? `
+        <div class="card mt-3">
+          <h3>Score & Feedback</h3>
+          ${existing.score != null ? `
+            <div class="row-between">
+              <div><div class="stat"><div class="num">${existing.score}/100</div><div class="label">Final Score</div></div></div>
+              <div style="flex:1;max-width:420px;">
+                <p class="muted">Judges scored your submission across innovation, execution, impact and presentation.</p>
+                <div class="progress"><span style="width:${existing.score}%"></span></div>
+              </div>
+            </div>` : `<p class="muted">Your submission is awaiting judging. Scores appear here once review is complete.</p>`}
+        </div>` : ""}`;
+
+      mountAppShell("submission.html", "Submission", body, { subtitle: "Package and submit your project" });
+
+      const form = $("#subForm");
+      if (form) form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const payload = {
+          title: $("#title").value.trim(),
+          track: $("#track").value,
+          desc: $("#desc").value.trim(),
+          repo: $("#repo").value.trim(),
+          demo: $("#demo").value.trim(),
+        };
+        if (existing) {
+          Object.assign(existing, payload, { status: existing.score != null ? existing.status : "submitted", submittedAt: new Date().toISOString() });
+        } else {
+          DB.submissions.push({ id: uid(), teamId: myTeam.id, hackathonId: myTeam.hackathonId, ...payload, status: "submitted", score: null, submittedAt: new Date().toISOString() });
+        }
+        myTeam.project = payload.title;
+        toast(existing ? "Submission updated" : "Project submitted!", "success");
+        renderSubmission(user);
+      });
+    }
+
+    function checklist(label, done) {
+      return `<div class="row" style="gap:.6rem;">
+        <span style="font-size:1.1rem;">${done ? "✅" : "⬜"}</span>
+        <span class="${done ? "" : "muted"}">${esc(label)}</span>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

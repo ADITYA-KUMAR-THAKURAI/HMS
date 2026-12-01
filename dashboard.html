@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) renderDashboard(u);
+
+    function renderDashboard(user) {
+      const role = user.role;
+      let body = "";
+
+      if (role === "participant") body = participantView(user);
+      else if (role === "judge") body = judgeView(user);
+      else if (role === "mentor") body = mentorView(user);
+      else body = organizerView(user);
+
+      mountAppShell("dashboard.html", "Dashboard", body, { role, subtitle: "Welcome back, " + user.name });
+    }
+
+    /* ---------- Participant ---------- */
+    function participantView(user) {
+      const myTeam = DB.teams.find(t => t.members.includes(user.id));
+      const mySubs = DB.submissions.filter(s => !myTeam || s.teamId === myTeam.id);
+      const registered = DB.hackathons.filter(h => h.status === "registration" || h.status === "ongoing");
+
+      return `
+      <div class="grid grid-4 mb-3">
+        ${statCard(registered.length, "Open Hackathons")}
+        ${statCard(myTeam ? 1 : 0, "Teams Joined")}
+        ${statCard(mySubs.length, "Submissions")}
+        ${statCard(mySubs.filter(s => s.score).length, "Scored")}
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="row-between mb-2">
+            <h3 class="mb-0">My Team</h3>
+            <a class="btn btn-ghost btn-sm" href="teams.html">Manage</a>
+          </div>
+          ${myTeam ? `
+            <div class="row mb-2">
+              <div class="avatar avatar-lg">${esc(myTeam.name.charAt(0))}</div>
+              <div>
+                <h3 class="mb-0">${esc(myTeam.name)}</h3>
+                <span class="muted">${esc(DB.hackathons.find(h => h.id === myTeam.hackathonId)?.title || "")}</span>
+              </div>
+            </div>
+            <div class="chip-row mb-2">
+              ${myTeam.members.map(id => {
+                const m = DB.users.find(x => x.id === id);
+                return `<span class="badge badge-primary">${esc(m ? m.name : "Member")}</span>`;
+              }).join("")}
+            </div>
+            <div class="row-between">
+              <span class="muted">${myTeam.members.length} members · ${myTeam.looking} spot(s) open</span>
+              <span class="badge ${myTeam.project ? "badge-success" : "badge-warning"}">${myTeam.project ? "Project: " + esc(myTeam.project) : "No project yet"}</span>
+            </div>
+          ` : `
+            <div class="empty">
+              <div class="ico">👥</div>
+              <p>You haven't joined a team yet.</p>
+              <a class="btn btn-primary btn-sm" href="teams.html">Find a Team</a>
+            </div>`}
+        </div>
+
+        <div class="card">
+          <div class="row-between mb-2">
+            <h3 class="mb-0">My Submissions</h3>
+            <a class="btn btn-ghost btn-sm" href="submission.html">New</a>
+          </div>
+          ${mySubs.length ? mySubs.map(s => `
+            <div class="row-between card-pad-sm" style="border-bottom:1px solid var(--border);">
+              <div>
+                <strong>${esc(s.title)}</strong>
+                <div class="muted" style="font-size:.82rem;">${esc(s.track)} · ${fmtDate(s.submittedAt)}</div>
+              </div>
+              ${s.score != null ? `<span class="badge badge-success">Score ${s.score}</span>` : statusBadge(s.status)}
+            </div>`).join("") : `
+            <div class="empty">
+              <div class="ico">📦</div>
+              <p>No submissions yet.</p>
+              <a class="btn btn-primary btn-sm" href="submission.html">Submit a Project</a>
+            </div>`}
+        </div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="row-between mb-2">
+          <h3 class="mb-0">Recommended Hackathons</h3>
+          <a class="btn btn-ghost btn-sm" href="hackathons.html">View all →</a>
+        </div>
+        <div class="grid grid-3">
+          ${registered.slice(0, 3).map(h => `
+            <div class="card card-pad-sm card-hover">
+              <div class="row-between mb-1">${statusBadge(h.status)}<span class="badge">${esc(h.mode)}</span></div>
+              <h3>${esc(h.title)}</h3>
+              <p style="font-size:.88rem;">${esc(h.tagline)}</p>
+              <div class="progress mb-2"><span style="width:${Math.round(h.registered / h.capacity * 100)}%"></span></div>
+              <span class="muted" style="font-size:.8rem;">${h.registered}/${h.capacity} registered</span>
+              <a class="btn btn-soft btn-sm btn-block mt-2" href="hackathon-detail.html?id=${h.id}">Details</a>
+            </div>`).join("")}
+        </div>
+      </div>`;
+    }
+
+    /* ---------- Judge ---------- */
+    function judgeView(user) {
+      const subs = DB.submissions;
+      const pending = subs.filter(s => s.score == null).length;
+      return `
+      <div class="grid grid-3 mb-3">
+        ${statCard(subs.length, "Assigned Submissions")}
+        ${statCard(pending, "Pending Review")}
+        ${statCard(subs.length - pending, "Scored")}
+      </div>
+
+      <div class="card">
+        <div class="row-between mb-2">
+          <h3 class="mb-0">Submissions to Review</h3>
+          <a class="btn btn-primary btn-sm" href="judging.html">Open Judging Console</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Project</th><th>Team</th><th>Track</th><th>Status</th><th>Score</th><th></th></tr></thead>
+            <tbody>
+              ${subs.map(s => {
+                const t = DB.teams.find(x => x.id === s.teamId);
+                return `<tr>
+                  <td><strong>${esc(s.title)}</strong></td>
+                  <td>${esc(t ? t.name : "—")}</td>
+                  <td>${esc(s.track)}</td>
+                  <td>${statusBadge(s.status)}</td>
+                  <td>${s.score != null ? s.score : "—"}</td>
+                  <td><a class="btn btn-soft btn-sm" href="judging.html">Review</a></td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <h3>Judging Rubric</h3>
+          <ul class="muted">
+            <li>Innovation & originality — 30%</li>
+            <li>Technical execution — 25%</li>
+            <li>Impact & feasibility — 25%</li>
+            <li>Presentation & demo — 20%</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Upcoming</h3>
+          <div class="timeline">
+            <div class="tl-item"><strong>Demo Round</strong><div class="muted">CodeSprint 2026 · Day 3, 14:00</div></div>
+            <div class="tl-item"><strong>Scores Due</strong><div class="muted">Within 2 hours of each demo</div></div>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    /* ---------- Mentor ---------- */
+    function mentorView(user) {
+      const sessions = DB.mentorSessions.filter(s => s.mentorId === user.id || s.mentorId == null || s.status === "open");
+      const teams = DB.teams;
+      const upcoming = sessions.filter(s => s.status !== "completed").length;
+      const completed = sessions.filter(s => s.status === "completed").length;
+
+      return `
+      <div class="grid grid-4 mb-3">
+        ${statCard(teams.length, "Active Teams")}
+        ${statCard(upcoming, "Upcoming Sessions")}
+        ${statCard(completed, "Completed")}
+        ${statCard(DB.hackathons.filter(h => h.status !== "completed").length, "Live Hackathons")}
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="row-between mb-2">
+            <h3 class="mb-0">My Sessions</h3>
+            <a class="btn btn-primary btn-sm" href="mentoring.html">Open Mentoring</a>
+          </div>
+          ${sessions.length ? sessions.map(s => {
+            const t = s.teamId ? DB.teams.find(x => x.id === s.teamId) : null;
+            return `<div class="row-between card-pad-sm" style="border-bottom:1px solid var(--border);">
+              <div>
+                <strong>${esc(s.topic)}</strong>
+                <div class="muted" style="font-size:.82rem;">${esc(t ? t.name : "Open office hours")} · ${esc(s.when.replace("T", " "))}</div>
+              </div>
+              ${s.status === "completed" ? `<span class="badge badge-success">Done</span>` : s.status === "open" ? `<span class="badge badge-accent">Open</span>` : `<span class="badge badge-warning">Upcoming</span>`}
+            </div>`;
+          }).join("") : `<div class="empty"><div class="ico">🧭</div><p>No sessions assigned.</p></div>`}
+        </div>
+
+        <div class="card">
+          <div class="row-between mb-2">
+            <h3 class="mb-0">Teams Needing Help</h3>
+            <span class="badge badge-warning">${teams.length} teams</span>
+          </div>
+          <div class="stack">
+            ${teams.map(t => {
+              const proj = t.project;
+              return `<div class="row-between card-pad-sm" style="border:1px solid var(--border);border-radius:10px;">
+                <div>
+                  <strong>${esc(t.name)}</strong>
+                  <div class="muted" style="font-size:.82rem;">${esc(DB.hackathons.find(h => h.id === t.hackathonId)?.title || "")} · ${proj ? "Project: " + esc(proj) : "No project yet"}</div>
+                </div>
+                <button class="btn btn-soft btn-sm" onclick="location.href='mentoring.html'">Mentor</button>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-2 mt-3">
+        <div class="card">
+          <h3>Office Hours</h3>
+          <div class="timeline">
+            <div class="tl-item"><strong>AI/ML Track Help</strong><div class="muted">Today · 15:00 · Open to all</div></div>
+            <div class="tl-item"><strong>Pitch Clinic</strong><div class="muted">Tomorrow · 11:00 · 4 slots</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Mentoring Focus</h3>
+          <div class="chip-row">
+            <span class="badge badge-primary">AI/ML</span>
+            <span class="badge badge-primary">System Design</span>
+            <span class="badge badge-primary">Pitching</span>
+            <span class="badge badge-primary">Prototyping</span>
+          </div>
+          <p class="muted mt-2 mb-0">You're mentoring on the <strong style="color:var(--text)">AI & Sustainability</strong> theme. Keep sessions to 20 minutes and leave actionable notes.</p>
+        </div>
+      </div>`;
+    }
+
+    /* ---------- Organizer ---------- */
+    function organizerView(user) {
+      const totalReg = DB.hackathons.reduce((a, h) => a + h.registered, 0);
+      return `
+      <div class="grid grid-4 mb-3">
+        ${statCard(DB.hackathons.length, "Hackathons")}
+        ${statCard(totalReg, "Total Registrations")}
+        ${statCard(DB.teams.length, "Teams")}
+        ${statCard(DB.submissions.length, "Submissions")}
+      </div>
+
+      <div class="card mb-3">
+        <div class="row-between mb-2">
+          <h3 class="mb-0">Manage Hackathons</h3>
+          <div class="row">
+            <a class="btn btn-ghost btn-sm" href="events.html">Event Management</a>
+            <a class="btn btn-ghost btn-sm" href="results.html">Results &amp; Reports</a>
+            <button class="btn btn-primary btn-sm" onclick="location.href='events.html'">+ New Hackathon</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Hackathon</th><th>Status</th><th>Registered</th><th>Capacity</th><th>Prize</th><th></th></tr></thead>
+            <tbody>
+              ${DB.hackathons.map(h => `<tr>
+                <td><strong>${esc(h.title)}</strong><div class="muted" style="font-size:.8rem;">${esc(h.theme)}</div></td>
+                <td>${statusBadge(h.status)}</td>
+                <td>${h.registered}</td>
+                <td>${h.capacity}</td>
+                <td>${esc(h.prize)}</td>
+                <td><a class="btn btn-soft btn-sm" href="hackathon-detail.html?id=${h.id}">Manage</a></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>Registration Overview</h3>
+          ${DB.hackathons.map(h => `
+            <div class="mb-2">
+              <div class="row-between mb-1"><span>${esc(h.title)}</span><span class="muted">${h.registered}/${h.capacity}</span></div>
+              <div class="progress"><span style="width:${Math.round(h.registered / h.capacity * 100)}%"></span></div>
+            </div>`).join("")}
+        </div>
+        <div class="card">
+          <h3>Recent Activity</h3>
+          <div class="timeline">
+            <div class="tl-item"><strong>New submission</strong><div class="muted">Pixel Pioneers → EcoTrack</div></div>
+            <div class="tl-item"><strong>Team formed</strong><div class="muted">Byte Me joined CodeSprint</div></div>
+            <div class="tl-item"><strong>Registration milestone</strong><div class="muted">FinTech Forge passed 1,200</div></div>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function statCard(num, label) {
+      return `<div class="card stat"><div class="num">${num}</div><div class="label">${esc(label)}</div></div>`;
+    }
+  </script>
+</body>
+</html>

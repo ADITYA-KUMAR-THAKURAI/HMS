@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Management — HackFlow</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <script src="js/data.js"></script>
+  <script>
+    const u = Auth.require();
+    if (u) {
+      if (u.role !== "organizer") {
+        mountAppShell("events.html", "Event Management", `<div class="empty"><div class="ico">🔒</div><p>Event management is available to organizers only.</p></div>`, { role: u.role });
+      } else renderEvents(u);
+    }
+
+    function renderEvents(user) {
+      const body = `
+        <div class="row-between mb-3">
+          <div>
+            <h3 class="mb-0">Hackathon Events</h3>
+            <span class="muted">Create, organize and publish events and registration requests.</span>
+          </div>
+          <button class="btn btn-primary" id="newEvent">+ Create Event</button>
+        </div>
+
+        <div class="grid grid-2" id="eventGrid">
+          ${DB.hackathons.map(h => eventCard(h)).join("")}
+        </div>
+
+        <!-- Create/Edit modal -->
+        <div class="modal-backdrop" id="modal">
+          <div class="modal" style="width:min(640px,100%);">
+            <div class="modal-head">
+              <h3 class="mb-0" id="modalTitle">Create Event</h3>
+              <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button>
+            </div>
+            <div class="modal-body">
+              <input type="hidden" id="eId" />
+              <div class="form-group">
+                <label for="eName">Event Name</label>
+                <input class="input" id="eName" placeholder="e.g. CodeSprint 2026" />
+              </div>
+              <div class="form-group">
+                <label for="eDesc">Event Description</label>
+                <textarea id="eDesc" placeholder="What is the event about?"></textarea>
+              </div>
+              <div class="grid grid-2">
+                <div class="form-group">
+                  <label for="eTheme">Event Theme</label>
+                  <input class="input" id="eTheme" placeholder="e.g. AI & Sustainability" />
+                </div>
+                <div class="form-group">
+                  <label for="eMode">Mode</label>
+                  <select id="eMode">
+                    <option>Online</option>
+                    <option>Hybrid</option>
+                    <option>In-person</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="eRules">Event Rules</label>
+                <textarea id="eRules" placeholder="Eligibility, team size, code of conduct..."></textarea>
+              </div>
+              <div class="grid grid-2">
+                <div class="form-group">
+                  <label for="eStart">Start Date</label>
+                  <input class="input" id="eStart" type="date" />
+                </div>
+                <div class="form-group">
+                  <label for="eEnd">End Date</label>
+                  <input class="input" id="eEnd" type="date" />
+                </div>
+              </div>
+              <div class="grid grid-2">
+                <div class="form-group">
+                  <label for="eDeadline">Registration Deadline</label>
+                  <input class="input" id="eDeadline" type="date" />
+                </div>
+                <div class="form-group">
+                  <label for="eVenue">Venue / Online Link</label>
+                  <input class="input" id="eVenue" placeholder="Address or meeting URL" />
+                </div>
+              </div>
+              <div class="grid grid-2">
+                <div class="form-group">
+                  <label for="ePrize">Prize Pool</label>
+                  <input class="input" id="ePrize" placeholder="₹5,00,000" />
+                </div>
+                <div class="form-group">
+                  <label for="eCap">Capacity</label>
+                  <input class="input" id="eCap" type="number" placeholder="1200" />
+                </div>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+              <button class="btn btn-primary" onclick="saveEvent()">Save Event</button>
+            </div>
+          </div>
+        </div>`;
+
+      mountAppShell("events.html", "Event Management", body, { role: user.role, subtitle: "Manage hackathon events and registrations" });
+      $("#newEvent").onclick = () => openModal();
+    }
+
+    function eventCard(h) {
+      const dleft = daysUntil(h.regDeadline);
+      return `<div class="card card-hover">
+        <div class="row-between mb-2">
+          ${statusBadge(h.status)}
+          <span class="badge">${esc(h.mode)}</span>
+        </div>
+        <h3>${esc(h.title)}</h3>
+        <p class="muted" style="min-height:40px;">${esc(h.tagline)}</p>
+        <div class="table-wrap mb-2">
+          <table>
+            <tbody>
+              <tr><td>Theme</td><td>${esc(h.theme)}</td></tr>
+              <tr><td>Dates</td><td>${fmtDate(h.start)} → ${fmtDate(h.end)}</td></tr>
+              <tr><td>Reg. Deadline</td><td>${fmtDate(h.regDeadline)} ${dleft < 0 ? '<span class="badge badge-danger">Expired</span>' : ""}</td></tr>
+              <tr><td>Venue</td><td>${esc(h.venue || h.location)}</td></tr>
+              <tr><td>Registered</td><td>${h.registered}/${h.capacity}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="row">
+          <button class="btn btn-soft btn-sm" onclick="openModal(${h.id})">Edit</button>
+          <a class="btn btn-ghost btn-sm" href="hackathon-detail.html?id=${h.id}">View</a>
+        </div>
+      </div>`;
+    }
+
+    function openModal(id) {
+      const h = id ? DB.hackathons.find(x => x.id === id) : null;
+      $("#modalTitle").textContent = h ? "Edit Event" : "Create Event";
+      $("#eId").value = h ? h.id : "";
+      $("#eName").value = h ? h.title : "";
+      $("#eDesc").value = h ? h.desc : "";
+      $("#eTheme").value = h ? h.theme : "";
+      $("#eMode").value = h ? h.mode : "Online";
+      $("#eRules").value = h ? (h.rules || "") : "";
+      $("#eStart").value = h ? h.start : "";
+      $("#eEnd").value = h ? h.end : "";
+      $("#eDeadline").value = h ? h.regDeadline : "";
+      $("#eVenue").value = h ? (h.venue || h.location || "") : "";
+      $("#ePrize").value = h ? h.prize : "";
+      $("#eCap").value = h ? h.capacity : "";
+      $("#modal").classList.add("open");
+    }
+    function closeModal() { $("#modal").classList.remove("open"); }
+
+    window.saveEvent = function () {
+      const id = $("#eId").value;
+      const name = $("#eName").value.trim();
+      const desc = $("#eDesc").value.trim();
+      const theme = $("#eTheme").value.trim();
+      const rules = $("#eRules").value.trim();
+      const start = $("#eStart").value;
+      const end = $("#eEnd").value;
+      const deadline = $("#eDeadline").value;
+      const venue = $("#eVenue").value.trim();
+      const mode = $("#eMode").value;
+      const prize = $("#ePrize").value.trim() || "₹0";
+      const cap = parseInt($("#eCap").value, 10) || 0;
+
+      // Module 3 error handling
+      if (!name || !desc || !theme || !start || !end || !deadline || !venue) { toast("Missing required fields", "error"); return; }
+      if (DB.hackathons.some(h => h.title.toLowerCase() === name.toLowerCase() && String(h.id) !== String(id))) { toast("Duplicate event", "error"); return; }
+      if (new Date(end) < new Date(start)) { toast("Invalid event dates: end before start", "error"); return; }
+      if (new Date(deadline) > new Date(start)) { toast("Invalid event dates: deadline after start", "error"); return; }
+      if (deadline && daysUntil(deadline) < 0) { toast("Registration deadline expired", "error"); return; }
+
+      if (id) {
+        const h = DB.hackathons.find(x => String(x.id) === String(id));
+        Object.assign(h, { title: name, desc, theme, rules, start, end, regDeadline: deadline, venue, location: venue, mode, prize, capacity: cap, tagline: desc.slice(0, 60) });
+      } else {
+        DB.hackathons.push({
+          id: uid(), title: name, tagline: desc.slice(0, 60), desc, theme, rules,
+          status: "upcoming", mode, location: venue, venue, start, end, regDeadline: deadline,
+          prize, teamSize: "2-4", registered: 0, capacity: cap, featured: false, tracks: [theme],
+        });
+      }
+      closeModal();
+      toast(id ? "Event updated" : "Event created", "success");
+      renderEvents(Auth.current());
+    };
+  </script>
+</body>
+</html>
